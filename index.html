@@ -147,7 +147,7 @@ D.forEach(d=>{const bq=(t,f,q)=>{const x=ctx.createBiquadFilter();x.type=t;x.fre
 d.in=ctx.createGain();d.lo=bq('lowshelf',250);d.mi=bq('peaking',1000,1);d.hi=bq('highshelf',4000);d.fl=bq('lowpass',22000);d.vol=ctx.createGain();d.xf=ctx.createGain();d.es=ctx.createGain();d.rs=ctx.createGain();d.es.gain.value=d.rs.gain.value=0;
 d.in.connect(d.lo);d.lo.connect(d.mi);d.mi.connect(d.hi);d.hi.connect(d.fl);d.fl.connect(d.vol);d.vol.connect(d.xf);d.xf.connect(bus);d.xf.connect(d.es);d.es.connect(dly);d.xf.connect(d.rs);d.rs.connect(rev);
 d.vol.gain.value=.8;d.mt=ctx.createAnalyser();d.mt.fftSize=512;d.md=new Uint8Array(512);d.vol.connect(d.mt);
-if(!d.buf)setBuf(d,demo(d.bpm,d.root,d.sc),d.bpm,'Demo track '+d.id)});setX(xv)}
+if(!d.buf)setBuf(d,demo(d.bpm,d.root,d.sc),d.bpm,'Demo track '+d.id)});setX(xv);restoreDecks()}
 function wake(){if(!ctx)init();if(ctx.state!=='running')ctx.resume();$('#st').textContent='Engine running'}
 function setX(x){xv=x;D.forEach((d,i)=>d.xf&&(d.xf.gain.value=i?S(x*Math.PI/2):Math.cos(x*Math.PI/2)))}
 const pos=d=>{if(!d.buf)return 0;let p=d.off;if(d.playing){p+=(ctx.currentTime-d.t0)*d.rate;if(d.lp&&p>=d.lb)p=d.la+(p-d.la)%(d.lb-d.la)}return p};
@@ -183,7 +183,7 @@ q('.fl').oninput=ev=>{if(!d.fl)return;const v=+ev.target.value;if(v<.47){d.fl.ty
 q('.vo').oninput=ev=>d.vol&&(d.vol.gain.value=+ev.target.value);
 q('.ec').onclick=ev=>{wake();const o=ev.currentTarget.classList.toggle('on');d.es.gain.value=o?.6:0};
 q('.rv').onclick=ev=>{wake();const o=ev.currentTarget.classList.toggle('on');d.rs.gain.value=o?.5:0};
-d.load=async(f,fl)=>{if(!f)return;wake();$('#st').textContent='Loading '+f.name+'...';try{setBuf(d,await ctx.decodeAudioData(await f.arrayBuffer()),0,f.name);$('#st').textContent='Loaded to Deck '+d.id+': '+f.name;if(!fl)addLib([f])}catch(x){$('#st').textContent='That file could not be decoded. Try MP3, WAV or M4A.'}};
+d.load=async(f,fl)=>{if(!f)return;wake();$('#st').textContent='Loading '+f.name+'...';try{setBuf(d,await ctx.decodeAudioData(await f.arrayBuffer()),0,f.name);$('#st').textContent='Loaded to Deck '+d.id+': '+f.name;saveDeck(d,f);if(!fl)addLib([f])}catch(x){$('#st').textContent='That file could not be decoded. Try MP3, WAV or M4A.'}};
 q('input[type=file]').onchange=ev=>{d.load(ev.target.files[0]);ev.target.value=''};
 let dc=0;const isF=ev=>ev.dataTransfer&&[...ev.dataTransfer.types].some(t=>t==='Files'||t==='text/lib');
 e.addEventListener('dragenter',ev=>{if(!isF(ev))return;ev.preventDefault();dc++;e.classList.add('drop')});
@@ -239,7 +239,11 @@ $('#mf').onchange=e=>{[...e.target.files].forEach(f=>{const p={id:'c'+Date.now()
 pads=Array.isArray(c)?c.map(x=>x.id[0]=='b'?Object.assign({},BM.find(m=>m.id==x.id),{n:x.n,e:x.e}):{id:x.id,n:x.n,e:x.e,cu:1}).filter(p=>p.cu||p.f):BM.map(m=>({...m}));drawPads()})();
 function rvb(b){const r=ctx.createBuffer(b.numberOfChannels,b.length,b.sampleRate);for(let c=0;c<b.numberOfChannels;c++)r.getChannelData(c).set(b.getChannelData(c).slice().reverse());return r}
 function grain(d,a,b,dt){const f=a<b,len=Math.abs(b-a),n=ctx.currentTime,s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=f?d.buf:(d.rb||(d.rb=rvb(d.buf)));s.playbackRate.value=Math.min(8,Math.max(.05,len/dt));g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(1,n+.004);g.gain.setValueAtTime(1,n+dt-.008);g.gain.linearRampToValueAtTime(0,n+dt);s.connect(g);g.connect(d.in);s.start(n,Math.max(0,f?a:d.buf.duration-b),len)}
-const lib=[];let lid=0,db=null;
+const lib=[];let lid=0,db=null,libRes;const libReady=new Promise(r=>libRes=r);setTimeout(()=>libRes(),3000);
+const sig=f=>f.name+'|'+f.size;
+function saveDeck(d,f){try{const o=JSON.parse(localStorage.getItem('wf_decks')||'{}');o[d.id]=sig(f);localStorage.setItem('wf_decks',JSON.stringify(o))}catch(e){}}
+function restoreDecks(){libReady.then(()=>{let o={};try{o=JSON.parse(localStorage.getItem('wf_decks')||'{}')}catch(e){}D.forEach(d=>{const it=lib.find(x=>sig(x.file)===o[d.id]);if(it)d.load(it.file,1)})})}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const idb=(v,cb)=>{try{if(!db)return;const r=db.transaction('s','readwrite').objectStore('s').add(v);r.onsuccess=()=>cb(r.result)}catch(e){}};
 const idd=k=>{try{db&&db.transaction('s','readwrite').objectStore('s').delete(k)}catch(e){}};
 function drawLib(){const L=$('#ll');L.textContent='';if(!lib.length){L.innerHTML='<div class="em0">Wala pang kanta. Pindutin ang Add songs o i-drag dito ang mga MP3.</div>';return}
@@ -253,7 +257,7 @@ if(key==null)idb(f,k=>it.key=k);const a=new Audio();a.preload='metadata';a.src=U
 function addLib(fs){[...fs].filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(f.name)).forEach(f=>addOne(f));drawLib()}
 $('#ladd').onclick=()=>$('#lf').click();$('#lf').onchange=e=>{addLib(e.target.files);e.target.value=''};
 const lb=$('#lib');lb.addEventListener('dragover',e=>e.preventDefault());lb.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();addLib(e.dataTransfer.files)});
-drawLib();try{const q=indexedDB.open('waveforge',2);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('s'))d.createObjectStore('s',{autoIncrement:true});if(!d.objectStoreNames.contains('c'))d.createObjectStore('c',{keyPath:'id'})};q.onsuccess=()=>{db=q.result;loadClips();const c=db.transaction('s').objectStore('s').openCursor();c.onsuccess=()=>{const x=c.result;if(x){addOne(x.value,x.key);x.continue()}else drawLib()}}}catch(e){}
+drawLib();try{const q=indexedDB.open('waveforge',2);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('s'))d.createObjectStore('s',{autoIncrement:true});if(!d.objectStoreNames.contains('c'))d.createObjectStore('c',{keyPath:'id'})};q.onsuccess=()=>{db=q.result;loadClips();const c=db.transaction('s').objectStore('s').openCursor();c.onsuccess=()=>{const x=c.result;if(x){addOne(x.value,x.key);x.continue()}else{drawLib();libRes()}}}}catch(e){}
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();const f=[...e.dataTransfer.files].find(x=>x.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(x.name));if(!f)return;const d=D.find(x=>!x.playing)||D[0];d.load(f)});
 try{speechSynthesis.getVoices()}catch(e){}
