@@ -76,6 +76,7 @@ canvas.sp{width:100%;height:58px;display:block;background:#04050a;border:1px sol
 .li{display:grid;grid-template-columns:20px 1fr 48px auto auto auto;gap:8px;align-items:center;padding:3px 6px;border-radius:6px;background:#0b0c11;border:1px solid transparent;cursor:grab}
 .li:hover{border-color:#3a4052;background:#12151c}.li button{min-height:26px;padding:2px 9px;font-size:10px}
 .li .ln{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}.lt,.lm{color:var(--mu)}
+.ls{flex:0 1 240px;min-width:0;height:32px;font:500 12px Sora,system-ui,sans-serif;color:var(--tx);background:#090a0f;border:1px solid #333847;border-radius:8px;padding:0 12px;box-shadow:inset 0 2px 6px rgba(0,0,0,.5)}.ls::placeholder{color:var(--mu)}.ls:focus{outline:none;border-color:var(--am)}.lh{flex-wrap:wrap}
 .em0{color:var(--mu);text-align:center;padding:14px;border:1px dashed #3a4052;border-radius:6px}
 .sec.mh::after{display:none}.mh .sp0{flex:1;height:1px;background:linear-gradient(90deg,var(--ln),transparent)}.mh button{min-height:24px;padding:2px 12px;font-size:10px}
 .mem .pad{min-width:0}.mem .nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px}
@@ -108,6 +109,9 @@ button{border-radius:8px}
 .pad{border-radius:12px}
 .mem .pad{height:84px}
 @media(max-width:1100px){.plat{width:min(60vw,240px)}}
+.tr .pn{grid-column:1/3;color:var(--k);border-color:var(--k)}.tr .pn[hidden]{display:none}
+/* long titles must not stretch the deck */
+.deck{grid-template-columns:minmax(0,1fr);overflow:hidden}.hd{min-width:0}.inf{overflow:hidden}.tm{flex:none;white-space:nowrap}
 </style></head><body><div id="app">
 <header><div class="logo"><div>DJ<i>aneth</i></div><span>VIRTUAL DJ</span></div><div class="hint" id="st">Load a track or press Play on a demo to start</div></header>
 <canvas class="sp" id="sp"></canvas>
@@ -115,7 +119,7 @@ button{border-radius:8px}
 <div class="cf"><label class="sl">Master out<input id="mv" type="range" min="0" max="1" step=".01" value=".85"></label>
 <label class="sl">Crossfader (Deck A to Deck B)<input id="xf" type="range" min="0" max="1" step=".005" value=".5"></label>
 <button id="stopall">Stop both decks</button></div>
-<div class="lib" id="lib"><div class="lh"><b>Library</b><span>I-drag ang kanta papunta sa Deck A o B, o pindutin ang &rarr; A / &rarr; B. Hawakan ang disc para mag-scratch.</span><button id="ladd">Add songs</button><input id="lf" type="file" multiple accept="audio/*" hidden></div><div class="ll" id="ll"></div></div>
+<div class="lib" id="lib"><div class="lh"><b>Library</b><span>I-drag ang kanta papunta sa Deck A o B, o pindutin ang &rarr; A / &rarr; B. Hawakan ang disc para mag-scratch.</span><button id="lauto" title="Kapag natapos ang kanta, awtomatikong tutugtog ang susunod sa kabilang deck">Auto-play: Off</button><input id="ls" class="ls" type="search" placeholder="Hanapin ang kanta..." autocomplete="off" aria-label="Search library"><button id="ladd">Add songs</button><input id="lf" type="file" multiple accept="audio/*" hidden></div><div class="ll" id="ll"></div></div>
 <div class="sec">Sound FX</div><div class="pads" id="pads"></div>
 <div class="sec mh"><span>Pinoy Meme Pads</span><i class="sp0"></i><button id="mrst" hidden>Restore defaults</button><button id="medit">Edit</button><button id="madd">+ Add meme</button><input id="mf" type="file" multiple accept="audio/*" hidden></div><div class="pads mem" id="mpads"></div>
 </div>
@@ -156,7 +160,7 @@ const a=b.getChannelData(0),n=700,step=a.length/n|0;d.pk=new Float32Array(n);for
 const sr=b.sampleRate,pp=sr/50|0;d.pz=new Float32Array(a.length/pp|0);for(let i=0;i<d.pz.length;i++){let m=0;for(let j=0;j<pp;j+=16){const x=Math.abs(a[i*pp+j]);if(x>m)m=x}d.pz[i]=m}
 d.el.querySelector('.ti').textContent=name}
 function play(d){wake();if(d.playing||!d.buf)return;const s=ctx.createBufferSource();s.buffer=d.buf;s.playbackRate.value=d.rate;if(d.lp){s.loop=true;s.loopStart=d.la;s.loopEnd=d.lb}
-s.connect(d.in);if(d.off>=d.buf.duration)d.off=0;s.start(0,d.off);d.src=s;d.t0=ctx.currentTime;d.playing=true;s.onended=()=>{if(d.src===s&&!d.lp){d.playing=false;d.off=0;ui(d)}};ui(d)}
+s.connect(d.in);if(d.off>=d.buf.duration)d.off=0;s.start(0,d.off);d.src=s;d.t0=ctx.currentTime;d.playing=true;s.onended=()=>{if(d.src===s&&!d.lp){d.playing=false;d.off=0;ui(d);handoff(d)}};ui(d)}
 function kill(d){if(d.src){d.src.onended=null;try{d.src.stop()}catch(e){}d.src=null}}
 function pause(d){if(!d.playing)return;d.off=pos(d);kill(d);d.playing=false;ui(d)}
 function seek(d,t){const p=d.playing;if(p)pause(d);d.off=Math.max(0,Math.min(d.buf.duration-.05,t));if(p)play(d)}
@@ -164,12 +168,12 @@ function rebase(d){if(d.playing){d.off=pos(d);d.t0=ctx.currentTime}}
 function setRate(d,r){rebase(d);d.rate=r;if(d.src)d.src.playbackRate.value=r;d.el.querySelector('.pi').value=r}
 function loop(d,a,b){rebase(d);d.la=a;d.lb=b;d.lp=true;if(d.playing){d.off=Math.min(d.off,a);if(d.off<a)d.off=pos(d);d.src.loop=true;d.src.loopStart=a;d.src.loopEnd=b}ui(d)}
 function unloop(d){if(!d.lp)return;rebase(d);d.lp=false;if(d.src)d.src.loop=false;ui(d)}
-function ui(d){const q=s=>d.el.querySelector(s);q('.pl').classList.toggle('on',d.playing);q('.pl').textContent=d.playing?'Pause':'Play';d.el.classList.toggle('live',d.playing);q('.lx').classList.toggle('on',d.lp)}
+function ui(d){const q=s=>d.el.querySelector(s);q('.pl').classList.toggle('on',d.playing);q('.pl').textContent=d.playing?'Pause':'Play';d.el.classList.toggle('live',d.playing);q('.lx').classList.toggle('on',d.lp);D.forEach((x,k)=>{const b=x.el&&x.el.querySelector('.pn');if(b)b.hidden=!(x.playing&&!D[1-k].playing)})}
 const fmt=t=>(t/60|0)+':'+String(t%60|0).padStart(2,'0');
 const dk=$('#decks');
 D.forEach((d,i)=>{Object.assign(d,{rate:1,off:0,cue:0,playing:false,lp:false,taps:[],ang:0});
 const e=document.createElement('section');e.className='deck';e.style.setProperty('--k',d.k);d.el=e;
-e.innerHTML=`<div class="hd"><b class="dl">${d.id}</b><div class="inf"><div class="ti">Loading</div><div class="bp">-- BPM</div></div><div class="tm">0:00</div></div><canvas class="wz"></canvas><canvas class="wf"></canvas><div class="bd"><div class="mn"><div class="top"><div class="plat" data-l="${d.id}"></div><div class="tr"><button class="pl">Play</button><button class="cu">Cue</button><button class="sy">Sync</button><button class="tp">Tap BPM</button><button class="ec">Echo</button><button class="bk">&laquo; 10s</button><button class="fw">10s &raquo;</button><button class="rv">Reverb</button></div></div><div class="row"><button class="l1">Loop 1</button><button class="l2">Loop 2</button><button class="l4">Loop 4</button><button class="l8">Loop 8</button><button class="lx">Exit</button></div><label class="ld">Load your track or drag &amp; drop a file here (MP3, WAV, M4A)<input type="file" accept="audio/*" hidden></label></div><div class="strip"><div class="fd sp2"><input class="pi v" type="range" min=".84" max="1.16" step=".001" value="1"><span>Pitch</span></div><div class="fd"><input class="e3 v" type="range" min="-30" max="6" step=".5" value="0"><span>High</span></div><div class="fd"><input class="e2 v" type="range" min="-30" max="6" step=".5" value="0"><span>Mid</span></div><div class="fd"><input class="e1 v" type="range" min="-30" max="6" step=".5" value="0"><span>Low</span></div><div class="fd sp2"><input class="fl v" type="range" min="0" max="1" step=".005" value=".5"><span>Filter</span></div><div class="fd"><div class="mw"><input class="vo v" type="range" min="0" max="1" step=".01" value=".8"><div class="mt"><i></i></div></div><span>Volume</span></div></div></div>`;
+e.innerHTML=`<div class="hd"><b class="dl">${d.id}</b><div class="inf"><div class="ti">Loading</div><div class="bp">-- BPM</div></div><div class="tm">0:00</div></div><canvas class="wz"></canvas><canvas class="wf"></canvas><div class="bd"><div class="mn"><div class="top"><div class="plat" data-l="${d.id}"></div><div class="tr"><button class="pl">Play</button><button class="cu">Cue</button><button class="sy">Sync</button><button class="tp">Tap BPM</button><button class="ec">Echo</button><button class="bk">&laquo; 10s</button><button class="fw">10s &raquo;</button><button class="rv">Reverb</button><button class="pn" hidden>Play next &raquo;</button></div></div><div class="row"><button class="l1">Loop 1</button><button class="l2">Loop 2</button><button class="l4">Loop 4</button><button class="l8">Loop 8</button><button class="lx">Exit</button></div><label class="ld">Load your track or drag &amp; drop a file here (MP3, WAV, M4A)<input type="file" accept="audio/*" hidden></label></div><div class="strip"><div class="fd sp2"><input class="pi v" type="range" min=".84" max="1.16" step=".001" value="1"><span>Pitch</span></div><div class="fd"><input class="e3 v" type="range" min="-30" max="6" step=".5" value="0"><span>High</span></div><div class="fd"><input class="e2 v" type="range" min="-30" max="6" step=".5" value="0"><span>Mid</span></div><div class="fd"><input class="e1 v" type="range" min="-30" max="6" step=".5" value="0"><span>Low</span></div><div class="fd sp2"><input class="fl v" type="range" min="0" max="1" step=".005" value=".5"><span>Filter</span></div><div class="fd"><div class="mw"><input class="vo v" type="range" min="0" max="1" step=".01" value=".8"><div class="mt"><i></i></div></div><span>Volume</span></div></div></div>`;
 dk.append(e);const q=s=>e.querySelector(s);
 q('.pl').onclick=()=>d.playing?pause(d):play(d);
 q('.cu').onclick=()=>{wake();if(d.playing){pause(d);d.off=d.cue}else if(Math.abs(d.off-d.cue)>.05)d.cue=d.off;else play(d)};
@@ -177,13 +181,13 @@ q('.pi').oninput=ev=>{wake();setRate(d,+ev.target.value)};
 q('.sy').onclick=()=>{const o=D[1-i];if(d.bpm0&&o.bpm0)setRate(d,Math.max(.84,Math.min(1.16,o.bpm0*o.rate/d.bpm0)))};
 q('.tp').onclick=()=>{const n=performance.now();d.taps=d.taps.filter(x=>n-x<2500);d.taps.push(n);if(d.taps.length>2){const g=(d.taps[d.taps.length-1]-d.taps[0])/(d.taps.length-1);d.bpm0=60000/g/d.rate}};
 [1,2,4,8].forEach(n=>q('.l'+n).onclick=()=>{if(!d.buf)return;wake();const p=pos(d),len=n*60/(d.bpm0||120);loop(d,p,Math.min(d.buf.duration,p+len))});
-q('.lx').onclick=()=>unloop(d);
+q('.lx').onclick=()=>unloop(d);q('.pn').onclick=()=>playNext(d);
 q('.e1').oninput=ev=>d.lo&&(d.lo.gain.value=+ev.target.value);q('.e2').oninput=ev=>d.mi&&(d.mi.gain.value=+ev.target.value);q('.e3').oninput=ev=>d.hi&&(d.hi.gain.value=+ev.target.value);
 q('.fl').oninput=ev=>{if(!d.fl)return;const v=+ev.target.value;if(v<.47){d.fl.type='lowpass';d.fl.frequency.value=40*Math.pow(500,v/.47)}else if(v>.53){d.fl.type='highpass';d.fl.frequency.value=20*Math.pow(300,(v-.53)/.47)}else{d.fl.type='lowpass';d.fl.frequency.value=22000}};
 q('.vo').oninput=ev=>d.vol&&(d.vol.gain.value=+ev.target.value);
 q('.ec').onclick=ev=>{wake();const o=ev.currentTarget.classList.toggle('on');d.es.gain.value=o?.6:0};
 q('.rv').onclick=ev=>{wake();const o=ev.currentTarget.classList.toggle('on');d.rs.gain.value=o?.5:0};
-d.load=async(f,fl)=>{if(!f)return;wake();$('#st').textContent='Loading '+f.name+'...';try{setBuf(d,await ctx.decodeAudioData(await f.arrayBuffer()),0,f.name);$('#st').textContent='Loaded to Deck '+d.id+': '+f.name;saveDeck(d,f);if(!fl)addLib([f])}catch(x){$('#st').textContent='That file could not be decoded. Try MP3, WAV or M4A.'}};
+d.load=async(f,fl)=>{if(!f)return;wake();$('#st').textContent='Loading '+f.name+'...';try{setBuf(d,await ctx.decodeAudioData(await f.arrayBuffer()),0,f.name);d.file=f;$('#st').textContent='Loaded to Deck '+d.id+': '+f.name;saveDeck(d,f);if(!fl)addLib([f])}catch(x){$('#st').textContent='That file could not be decoded. Try MP3, WAV or M4A.'}};
 q('input[type=file]').onchange=ev=>{d.load(ev.target.files[0]);ev.target.value=''};
 let dc=0;const isF=ev=>ev.dataTransfer&&[...ev.dataTransfer.types].some(t=>t==='Files'||t==='text/lib');
 e.addEventListener('dragenter',ev=>{if(!isF(ev))return;ev.preventDefault();dc++;e.classList.add('drop')});
@@ -218,7 +222,7 @@ const BM=[
 {n:'Vine Boom',e:'💥',d:1.4,f:t=>S(T*(40*t+15*(1-E(-8*t))))*E(-3*t)*.9+N()*E(-30*t)*.3}];BM.forEach((m,i)=>m.id='b'+i);
 const KS='qwertyuiop',CL=['#e8c872','#ff5f7e','#5fd0ff','#b48cff'];let pads=[],edit=false;
 const savePads=()=>{try{localStorage.setItem('wf_pads',JSON.stringify(pads.map(p=>({id:p.id,n:p.n,e:p.e}))))}catch(e){}};
-const cdb=(m,v)=>{try{const st=db.transaction('c','readwrite').objectStore('c');m=='put'?st.put(v):st.delete(v)}catch(e){}};
+const cdb=(m,v)=>{if(!db){later.push(()=>cdb(m,v));return}try{const tx=db.transaction('c','readwrite'),st=tx.objectStore('c');tx.onerror=tx.onabort=()=>warnSave();m=='put'?st.put(v):st.delete(v)}catch(e){warnSave()}};
 function loadClips(){try{const r=db.transaction('c').objectStore('c').getAll();r.onsuccess=()=>r.result.forEach(x=>{const p=pads.find(q=>q.id==x.id);if(p)p.blob=x.blob})}catch(e){}}
 async function clip(p){wake();if(!p.buf){if(!p.blob){$('#st').textContent='Walang audio ang pad na ito. I-delete at i-add ulit.';return}try{p.buf=await ctx.decodeAudioData(await p.blob.arrayBuffer())}catch(e){$('#st').textContent='Hindi ma-play ang clip.';return}}const s=ctx.createBufferSource();s.buffer=p.buf;s.connect(bus);s.start()}
 function meme(i){wake();const m=pads[i];if(!m)return;const el=$('#mpads').children[i];el.classList.add('hit');setTimeout(()=>el.classList.remove('hit'),140);
@@ -239,15 +243,17 @@ $('#mf').onchange=e=>{[...e.target.files].forEach(f=>{const p={id:'c'+Date.now()
 pads=Array.isArray(c)?c.map(x=>x.id[0]=='b'?Object.assign({},BM.find(m=>m.id==x.id),{n:x.n,e:x.e}):{id:x.id,n:x.n,e:x.e,cu:1}).filter(p=>p.cu||p.f):BM.map(m=>({...m}));drawPads()})();
 function rvb(b){const r=ctx.createBuffer(b.numberOfChannels,b.length,b.sampleRate);for(let c=0;c<b.numberOfChannels;c++)r.getChannelData(c).set(b.getChannelData(c).slice().reverse());return r}
 function grain(d,a,b,dt){const f=a<b,len=Math.abs(b-a),n=ctx.currentTime,s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=f?d.buf:(d.rb||(d.rb=rvb(d.buf)));s.playbackRate.value=Math.min(8,Math.max(.05,len/dt));g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(1,n+.004);g.gain.setValueAtTime(1,n+dt-.008);g.gain.linearRampToValueAtTime(0,n+dt);s.connect(g);g.connect(d.in);s.start(n,Math.max(0,f?a:d.buf.duration-b),len)}
+const later=[],warnSave=()=>{const t=$('#st');if(t)t.textContent='Hindi ma-save sa browser ang file (puno ang storage o naka-block). Mawawala ito pag nag-refresh.'};
 const lib=[];let lid=0,db=null,libRes;const libReady=new Promise(r=>libRes=r);setTimeout(()=>libRes(),3000);
 const sig=f=>f.name+'|'+f.size;
 function saveDeck(d,f){try{const o=JSON.parse(localStorage.getItem('wf_decks')||'{}');o[d.id]=sig(f);localStorage.setItem('wf_decks',JSON.stringify(o))}catch(e){}}
 function restoreDecks(){libReady.then(()=>{let o={};try{o=JSON.parse(localStorage.getItem('wf_decks')||'{}')}catch(e){}D.forEach(d=>{const it=lib.find(x=>sig(x.file)===o[d.id]);if(it)d.load(it.file,1)})})}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-const idb=(v,cb)=>{try{if(!db)return;const r=db.transaction('s','readwrite').objectStore('s').add(v);r.onsuccess=()=>cb(r.result)}catch(e){}};
+const idb=(v,cb)=>{if(!db){later.push(()=>idb(v,cb));return}try{const tx=db.transaction('s','readwrite'),r=tx.objectStore('s').add(v);r.onsuccess=()=>cb(r.result);tx.onerror=tx.onabort=()=>warnSave()}catch(e){warnSave()}};
 const idd=k=>{try{db&&db.transaction('s','readwrite').objectStore('s').delete(k)}catch(e){}};
 function drawLib(){const L=$('#ll');L.textContent='';if(!lib.length){L.innerHTML='<div class="em0">Wala pang kanta. Pindutin ang Add songs o i-drag dito ang mga MP3.</div>';return}
-lib.forEach(it=>{const r=document.createElement('div');r.className='li';r.draggable=true;r.ondragstart=ev=>{ev.dataTransfer.setData('text/lib',it.id);ev.dataTransfer.effectAllowed='copy'};
+const qy=($('#ls').value||'').trim().toLowerCase(),vis=lib.filter(it=>it.name.toLowerCase().includes(qy));if(!vis.length){L.innerHTML='<div class="em0">Walang nahanap na kanta.</div>';return}
+vis.forEach(it=>{const r=document.createElement('div');r.className='li';r.draggable=true;r.ondragstart=ev=>{ev.dataTransfer.setData('text/lib',it.id);ev.dataTransfer.effectAllowed='copy'};
 r.innerHTML='<span class="lm">&#9834;</span><span class="ln"></span><span class="lt"></span><button class="ba">&rarr; A</button><button class="bb">&rarr; B</button><button class="bx">&#10005;</button>';
 r.querySelector('.ln').textContent=it.name;r.querySelector('.lt').textContent=it.dur?fmt(it.dur):'';
 r.querySelector('.ba').onclick=()=>D[0].load(it.file,1);r.querySelector('.bb').onclick=()=>D[1].load(it.file,1);
@@ -255,14 +261,28 @@ r.querySelector('.bx').onclick=()=>{lib.splice(lib.indexOf(it),1);if(it.key!=nul
 function addOne(f,key){if(lib.some(x=>x.file.name===f.name&&x.file.size===f.size))return;const it={id:++lid,name:f.name.replace(/\.[^.]+$/,''),file:f,dur:0,key};lib.push(it);
 if(key==null)idb(f,k=>it.key=k);const a=new Audio();a.preload='metadata';a.src=URL.createObjectURL(f);a.onloadedmetadata=()=>{it.dur=a.duration;URL.revokeObjectURL(a.src);drawLib()}}
 function addLib(fs){[...fs].filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(f.name)).forEach(f=>addOne(f));drawLib()}
-$('#ladd').onclick=()=>$('#lf').click();$('#lf').onchange=e=>{addLib(e.target.files);e.target.value=''};
+$('#ls').oninput=drawLib;$('#ladd').onclick=()=>$('#lf').click();$('#lf').onchange=e=>{addLib(e.target.files);e.target.value=''};
 const lb=$('#lib');lb.addEventListener('dragover',e=>e.preventDefault());lb.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();addLib(e.dataTransfer.files)});
-drawLib();try{const q=indexedDB.open('waveforge',2);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('s'))d.createObjectStore('s',{autoIncrement:true});if(!d.objectStoreNames.contains('c'))d.createObjectStore('c',{keyPath:'id'})};q.onsuccess=()=>{db=q.result;loadClips();const c=db.transaction('s').objectStore('s').openCursor();c.onsuccess=()=>{const x=c.result;if(x){addOne(x.value,x.key);x.continue()}else{drawLib();libRes()}}}}catch(e){}
+drawLib();try{const q=indexedDB.open('waveforge',2);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('s'))d.createObjectStore('s',{autoIncrement:true});if(!d.objectStoreNames.contains('c'))d.createObjectStore('c',{keyPath:'id'})};q.onsuccess=()=>{db=q.result;loadClips();later.splice(0).forEach(f=>f());const c=db.transaction('s').objectStore('s').openCursor();c.onsuccess=()=>{const x=c.result;if(x){addOne(x.value,x.key);x.continue()}else{drawLib();libRes()}}}}catch(e){}
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();const f=[...e.dataTransfer.files].find(x=>x.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(x.name));if(!f)return;const d=D.find(x=>!x.playing)||D[0];d.load(f)});
+let auto=false;try{auto=localStorage.getItem('wf_auto')=='1'}catch(e){}
+const ab=$('#lauto'),setAuto=v=>{auto=v;ab.classList.toggle('on',v);ab.textContent='Auto-play: '+(v?'On':'Off');try{localStorage.setItem('wf_auto',v?'1':'0')}catch(e){}};
+ab.onclick=()=>{wake();setAuto(!auto)};setAuto(auto);
+const nextItem=d=>{if(!lib.length)return null;const i=d.file?lib.findIndex(x=>sig(x.file)===sig(d.file)):-1;return lib[(i+1)%lib.length]};
+const same=(o,it)=>o.file&&sig(o.file)===sig(it.file);
+async function playNext(d){const o=D[1-D.indexOf(d)];if(!d.playing||o.playing)return;const it=nextItem(d);if(!it){$('#st').textContent='Walang kanta sa Library.';return}wake();
+if(o.prepP)await o.prepP;if(o.playing)return;if(!same(o,it))await o.load(it.file,1);if(!same(o,it))return;
+o.off=0;play(o);const xf=$('#xf'),from=+xf.value,to=D.indexOf(o)?1:0,t0=performance.now();
+(function st(n){const k=Math.min(1,(n-t0)/2000);xf.value=from+(to-from)*k;setX(+xf.value);if(k<1)requestAnimationFrame(st);else pause(d)})(t0);
+$('#st').textContent='Play next \u2192 Deck '+o.id+': '+it.name}
+function prep(d){const o=D[1-D.indexOf(d)];if(!auto||o.playing||o.prepP)return;const it=nextItem(d);if(!it||same(o,it))return;o.prepP=o.load(it.file,1).finally(()=>{o.prepP=null})}
+async function handoff(d){if(!auto)return;const o=D[1-D.indexOf(d)];if(o.playing)return;const it=nextItem(d);if(!it)return;
+if(o.prepP)await o.prepP;if(o.playing)return;if(!same(o,it))await o.load(it.file,1);if(!same(o,it))return;
+o.off=0;const xf=$('#xf');xf.value=D.indexOf(o)?1:0;setX(+xf.value);play(o);$('#st').textContent='Auto-play \u2192 Deck '+o.id+': '+it.name}
 try{speechSynthesis.getVoices()}catch(e){}
-addEventListener('keydown',e=>{if(e.repeat||e.target.type==='range')return;if(e.ctrlKey||e.metaKey||e.altKey||edit)return;const j=KS.indexOf(e.key.toLowerCase());if(e.key.length==1&&j>-1&&j<pads.length)meme(j)});
-addEventListener('keydown',e=>{if(e.repeat||e.target.type==='range')return;const i='12345678'.indexOf(e.key);if(i>-1)hit(i);if(e.key==='a')D[0].playing?pause(D[0]):play(D[0]);if(e.key==='l')D[1].playing?pause(D[1]):play(D[1])});
+addEventListener('keydown',e=>{if(e.repeat||(e.target.type==='range'||e.target.id==='ls'))return;if(e.ctrlKey||e.metaKey||e.altKey||edit)return;const j=KS.indexOf(e.key.toLowerCase());if(e.key.length==1&&j>-1&&j<pads.length)meme(j)});
+addEventListener('keydown',e=>{if(e.repeat||(e.target.type==='range'||e.target.id==='ls'))return;const i='12345678'.indexOf(e.key);if(i>-1)hit(i);if(e.key==='a')D[0].playing?pause(D[0]):play(D[0]);if(e.key==='l')D[1].playing?pause(D[1]):play(D[1])});
 const sp=$('#sp'),sg=sp.getContext('2d');let last=performance.now();
 function fit(c){const r=devicePixelRatio||1;if(c.width!==c.clientWidth*r){c.width=c.clientWidth*r;c.height=c.clientHeight*r}return r}
 function frame(now){const dt=(now-last)/1000;last=now;
@@ -270,7 +290,7 @@ let r=fit(sp);sg.clearRect(0,0,sp.width,sp.height);const dd=new Uint8Array(64);i
 const n=56,bw=sp.width/n;for(let i=0;i<n;i++){const v=dd[Math.floor(Math.pow(i/n,1.5)*60)]/255,h=Math.max(3*r,v*sp.height*.95);sg.fillRect(i*bw+2*r,sp.height-h,bw-4*r,h)}
 D.forEach(d=>{const e=d.el,q=s=>e.querySelector(s);
 if(d.mt){d.mt.getByteTimeDomainData(d.md);let m=0;for(let i=0;i<512;i++){const x=Math.abs(d.md[i]-128);if(x>m)m=x}d.lv=Math.max(m/128,(d.lv||0)-dt*1.2);q('.mt i').style.height=(100-Math.min(100,d.lv*125))+'%'}
-if(!d.buf)return;let p=pos(d);if(d.playing)d.ang+=dt*200*d.rate;q('.plat').style.transform=`rotate(${d.ang}deg)`;
+if(!d.buf)return;let p=pos(d);if(auto&&d.playing&&!d.lp){const rm=(d.buf.duration-p)/d.rate;if(rm>31)d.pf=false;else if(!d.pf){d.pf=true;prep(d)}}if(d.playing)d.ang+=dt*200*d.rate;q('.plat').style.transform=`rotate(${d.ang}deg)`;
 q('.tm').textContent=fmt(p)+' / '+fmt(d.buf.duration);q('.bp').textContent=d.bpm0?(d.bpm0*d.rate).toFixed(1)+' BPM':'-- BPM (tap to set)';
 const k=d.k,du=d.buf.duration,z=q('.wz'),zr=fit(z),zg=z.getContext('2d'),zw=z.width,zh=z.height,W=6,t0=p-W/2;zg.clearRect(0,0,zw,zh);
 if(d.bpm0){const bl=60/d.bpm0;zg.fillStyle='rgba(255,255,255,.16)';for(let b=Math.ceil(t0/bl);b*bl<p+W/2;b++)if(b>=0)zg.fillRect((b*bl-t0)/W*zw,0,zr,zh)}
